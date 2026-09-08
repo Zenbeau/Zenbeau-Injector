@@ -268,8 +268,13 @@ namespace Zenbeau_Injector
 
             if (watchFavoriteProcess)
             {
+                ShowWaitingStatus();
                 StopMonitoringFavoriteProcess();
                 processWatchTimer.Start();
+            }
+            else
+            {
+                ShowWatchStatus($"Favorite saved: {GetFavoriteExecutableName()}", Color.White);
             }
         }
 
@@ -280,24 +285,58 @@ namespace Zenbeau_Injector
             SaveFavoriteProcessSelection(cmbProcesses.SelectedItem?.ToString());
         }
 
+        private string GetFavoriteExecutableName()
+        {
+            if (string.IsNullOrWhiteSpace(favoriteProcessName))
+                return "favorite process";
+
+            return favoriteProcessName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+                ? favoriteProcessName
+                : favoriteProcessName + ".exe";
+        }
+
+        private void ShowWatchStatus(string message, Color color)
+        {
+            lblWatchStatus.Text = "Watch status: " + message;
+            lblWatchStatus.ForeColor = color;
+        }
+
+        private void ShowWaitingStatus()
+        {
+            if (string.IsNullOrWhiteSpace(favoriteProcessName))
+                ShowWatchStatus("Select a process to create a favorite.", Color.White);
+            else
+                ShowWatchStatus($"Waiting for {GetFavoriteExecutableName()}...", Color.Gold);
+        }
+
         private void chkWatchProcess_CheckedChanged(object sender, EventArgs e)
         {
             watchFavoriteProcess = chkWatchProcess.Checked;
             SaveSettings();
 
             if (watchFavoriteProcess)
+            {
+                ShowWaitingStatus();
                 processWatchTimer.Start();
+            }
             else
             {
                 processWatchTimer.Stop();
                 StopMonitoringFavoriteProcess();
+                ShowWatchStatus("Disabled", Color.White);
             }
         }
 
         private void processWatchTimer_Tick(object sender, EventArgs e)
         {
-            if (!watchFavoriteProcess || string.IsNullOrWhiteSpace(favoriteProcessName))
+            if (!watchFavoriteProcess)
                 return;
+
+            if (string.IsNullOrWhiteSpace(favoriteProcessName))
+            {
+                ShowWaitingStatus();
+                return;
+            }
 
             Process favorite = Process.GetProcessesByName(favoriteProcessName)
                 .OrderByDescending(process => process.MainWindowHandle != IntPtr.Zero)
@@ -305,9 +344,13 @@ namespace Zenbeau_Injector
                 .FirstOrDefault();
 
             if (favorite == null)
+            {
+                ShowWaitingStatus();
                 return;
+            }
 
             string favoriteEntry = $"{favorite.ProcessName} ({favorite.Id})";
+            ShowWatchStatus($"{GetFavoriteExecutableName()} found (PID {favorite.Id})", Color.LightGreen);
             if (string.Equals(cmbProcesses.SelectedItem?.ToString(), favoriteEntry, StringComparison.OrdinalIgnoreCase))
             {
                 MonitorFavoriteProcess(favorite);
@@ -342,6 +385,7 @@ namespace Zenbeau_Injector
             catch (InvalidOperationException)
             {
                 StopMonitoringFavoriteProcess();
+                ShowWaitingStatus();
                 processWatchTimer.Start();
             }
         }
@@ -372,6 +416,7 @@ namespace Zenbeau_Injector
                 cmbProcesses.SelectedIndex = -1;
                 cmbProcesses.Text = string.Empty;
                 isUpdatingProcessSelection = false;
+                ShowWaitingStatus();
                 processWatchTimer.Start();
             }));
         }
@@ -486,7 +531,14 @@ namespace Zenbeau_Injector
             chkWatchProcess.CheckedChanged += chkWatchProcess_CheckedChanged;
             processWatchTimer.Tick += processWatchTimer_Tick;
             if (watchFavoriteProcess)
+            {
+                ShowWaitingStatus();
                 processWatchTimer.Start();
+            }
+            else
+            {
+                ShowWatchStatus("Disabled", Color.White);
+            }
         }
 
         private bool IsDllLoaded(Process process, string dllName)

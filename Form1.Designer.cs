@@ -39,6 +39,7 @@ namespace Zenbeau_Injector
             this.label_path = new System.Windows.Forms.Label();
             this.btnRefresh = new System.Windows.Forms.Button();
             this.chkWatchProcess = new System.Windows.Forms.CheckBox();
+            this.lblWatchStatus = new System.Windows.Forms.Label();
             this.SuspendLayout();
             // 
             // btnInject
@@ -129,6 +130,17 @@ namespace Zenbeau_Injector
             this.chkWatchProcess.Text = "Watch favorite process";
             this.chkWatchProcess.UseVisualStyleBackColor = true;
             // 
+            // lblWatchStatus
+            // 
+            this.lblWatchStatus.AutoSize = true;
+            this.lblWatchStatus.Font = new System.Drawing.Font("Microsoft Sans Serif", 11F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
+            this.lblWatchStatus.ForeColor = System.Drawing.Color.White;
+            this.lblWatchStatus.Location = new System.Drawing.Point(386, 456);
+            this.lblWatchStatus.Name = "lblWatchStatus";
+            this.lblWatchStatus.Size = new System.Drawing.Size(287, 36);
+            this.lblWatchStatus.TabIndex = 8;
+            this.lblWatchStatus.Text = "Watch status: Disabled";
+            // 
             // Form1
             // 
             this.AutoScaleDimensions = new System.Drawing.SizeF(12F, 25F);
@@ -137,6 +149,7 @@ namespace Zenbeau_Injector
             this.ClientSize = new System.Drawing.Size(1782, 777);
             this.Controls.Add(this.btnRefresh);
             this.Controls.Add(this.chkWatchProcess);
+            this.Controls.Add(this.lblWatchStatus);
             this.Controls.Add(this.label_path);
             this.Controls.Add(this.label_processes);
             this.Controls.Add(this.cmbProcesses);
@@ -164,6 +177,7 @@ namespace Zenbeau_Injector
         private Label label_path;
         private Button btnRefresh;
         private CheckBox chkWatchProcess;
+        private Label lblWatchStatus;
     }
 }
 

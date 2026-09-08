@@ -8,8 +8,7 @@
     <ProjectGuid>{4CACED1C-2108-407B-94D4-E19739849E60}</ProjectGuid>
     <OutputType>WinExe</OutputType>
     <RootNamespace>Zenbeau_Injector</RootNamespace>
-    <!-- CHANGE: Standard AssemblyName kept so VS Debugger (F5) never loses its launch target -->
-    <AssemblyName>Zenbeau_Injector</AssemblyName>
+    <AssemblyName>Zenbeau_Injector_$(Platform)</AssemblyName>
     <TargetFrameworkVersion>v4.8</TargetFrameworkVersion>
     <FileAlignment>512</FileAlignment>
     <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
@@ -19,6 +18,8 @@
 
   <!-- x64 Configurations -->
   <PropertyGroup Condition="'$(Configuration)|$(Platform)' == 'Debug|x64'">
+    <StartAction>Program</StartAction>
+    <StartProgram>$(ProjectDir)bin\x64\Debug\Zenbeau_Injector_x64.exe</StartProgram>
     <DebugSymbols>true</DebugSymbols>
     <OutputPath>bin\x64\Debug\</OutputPath>
     <DefineConstants>DEBUG;TRACE</DefineConstants>
@@ -30,6 +31,8 @@
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(Configuration)|$(Platform)' == 'Release|x64'">
+    <StartAction>Program</StartAction>
+    <StartProgram>$(ProjectDir)bin\x64\Release\Zenbeau_Injector_x64.exe</StartProgram>
     <OutputPath>bin\x64\Release\</OutputPath>
     <DefineConstants>TRACE</DefineConstants>
     <Optimize>true</Optimize>
@@ -42,6 +45,8 @@
 
   <!-- x86 Configurations -->
   <PropertyGroup Condition="'$(Configuration)|$(Platform)' == 'Debug|x86'">
+    <StartAction>Program</StartAction>
+    <StartProgram>$(ProjectDir)bin\x86\Debug\Zenbeau_Injector_x86.exe</StartProgram>
     <PlatformTarget>x86</PlatformTarget>
     <OutputPath>bin\x86\Debug\</OutputPath>
     <DefineConstants>DEBUG;TRACE</DefineConstants>
@@ -50,6 +55,8 @@
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(Configuration)|$(Platform)' == 'Release|x86'">
+    <StartAction>Program</StartAction>
+    <StartProgram>$(ProjectDir)bin\x86\Release\Zenbeau_Injector_x86.exe</StartProgram>
     <PlatformTarget>x86</PlatformTarget>
     <OutputPath>bin\x86\Release\</OutputPath>
     <DefineConstants>TRACE</DefineConstants>
@@ -62,12 +69,6 @@
     <ApplicationIcon>logo1.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>
-
-  <!-- CHANGE: Post-build event COPIES (not moves) the binary, generating your named binary while keeping the debug executable intact -->
-  <Target Name="PostBuild" AfterTargets="PostBuildEvent">
-    <Exec Command="copy /y &quot;$(TargetPath)&quot; &quot;$(TargetDir)Zenbeau_Injector_$(Platform).exe&quot;" />
-    <Exec Command="if exist &quot;$(TargetDir)$(TargetName).pdb&quot; copy /y &quot;$(TargetDir)$(TargetName).pdb&quot; &quot;$(TargetDir)Zenbeau_Injector_$(Platform).pdb&quot;" />
-  </Target>
 
   <ItemGroup>
     <Reference Include="System" />
