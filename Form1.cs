@@ -569,20 +569,85 @@ namespace Zenbeau_Injector
             return false;
         }
 
-        private Process GetSelectedProcess()
+        private bool TryGetSelectedProcess(out Process process)
         {
+            process = null;
             string selected = cmbProcesses.Text;
             int openParenIndex = selected.LastIndexOf("(");
             int closeParenIndex = selected.LastIndexOf(")");
 
             if (openParenIndex == -1 || closeParenIndex == -1 || closeParenIndex < openParenIndex)
-                throw new Exception("Invalid process format");
+                return false;
 
             string idStr = selected.Substring(openParenIndex + 1, closeParenIndex - openParenIndex - 1);
             if (!int.TryParse(idStr, out int pid))
-                throw new Exception("Could not parse process ID");
+                return false;
 
-            return Process.GetProcessById(pid);
+            try
+            {
+                process = Process.GetProcessById(pid);
+                if (process.HasExited)
+                {
+                    process.Dispose();
+                    process = null;
+                    return false;
+                }
+
+                return true;
+            }
+            catch (ArgumentException)
+            {
+                // The selected PID no longer exists (for example, after the game restarts).
+                return false;
+            }
+            catch (InvalidOperationException)
+            {
+                // The process exited while its state was being checked.
+                process?.Dispose();
+                process = null;
+                return false;
+            }
+        }
+
+        private void ShowStaleProcessMessage(string staleProcessEntry)
+        {
+            string processName = GetProcessNameFromEntry(staleProcessEntry);
+
+            isUpdatingProcessSelection = true;
+            PopulateProcessList();
+            cmbProcesses.SelectedIndex = -1;
+            cmbProcesses.Text = string.Empty;
+            isUpdatingProcessSelection = false;
+
+            string replacementEntry = cmbProcesses.Items
+                .Cast<object>()
+                .Select(item => item?.ToString())
+                .FirstOrDefault(entry => IsProcessEntry(entry)
+                    && string.Equals(GetProcessNameFromEntry(entry), processName, StringComparison.OrdinalIgnoreCase));
+
+            if (replacementEntry == null)
+            {
+                MessageBox.Show(
+                    $"{processName} is no longer running, and no restarted instance was found.\n\n" +
+                    "The process list has been refreshed. Start the process, then select it and try again.",
+                    "Process No Longer Running",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Warning);
+                return;
+            }
+
+            MessageBox.Show(
+                $"The previous {processName} process is no longer running. A restarted instance was found.\n\n" +
+                $"{replacementEntry} will be selected automatically. Click Inject again to continue.",
+                "Restarted Process Found",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Information);
+
+            isUpdatingProcessSelection = true;
+            cmbProcesses.SelectedItem = replacementEntry;
+            cmbProcesses.Text = replacementEntry;
+            cmbProcesses.DroppedDown = false;
+            isUpdatingProcessSelection = false;
         }
 
         private async void btnInject_Click(object sender, EventArgs e)
@@ -597,7 +662,8 @@ namespace Zenbeau_Injector
                 return;
             }
 
-            if (!IsProcessEntry(cmbProcesses.SelectedItem?.ToString()))
+            string selectedProcessEntry = cmbProcesses.SelectedItem?.ToString();
+            if (!IsProcessEntry(selectedProcessEntry))
             {
                 MessageBox.Show("Please select a process from the dropdown.", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 //await Task.Delay(50);
@@ -605,26 +671,38 @@ namespace Zenbeau_Injector
                 return;
             }
 
-            Process targetProcess = GetSelectedProcess();
-            if (targetProcess == null)
+            if (!TryGetSelectedProcess(out Process targetProcess))
             {
-                MessageBox.Show($"Could not find process: {cmbProcesses.SelectedItem}.", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                //await Task.Delay(50);
-                //btnInject.BackColor = System.Drawing.SystemColors.MenuHighlight;
+                ShowStaleProcessMessage(selectedProcessEntry);
                 return;
             }
 
-            // Check if DLL is already loaded
-            if (IsDllLoaded(targetProcess, Path.GetFileName(dllPath)))
+            try
             {
-                MessageBox.Show($"The DLL is already injected into process: {targetProcess.ProcessName}.", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                //await Task.Delay(50);
-                //btnInject.BackColor = System.Drawing.SystemColors.MenuHighlight;
-                return;
-            }
+                // Check if DLL is already loaded
+                if (IsDllLoaded(targetProcess, Path.GetFileName(dllPath)))
+                {
+                    MessageBox.Show($"The DLL is already injected into process: {targetProcess.ProcessName}.", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    //await Task.Delay(50);
+                    //btnInject.BackColor = System.Drawing.SystemColors.MenuHighlight;
+                    return;
+                }
 
-            // Inject DLL into the target process
-            InjectDLL(targetProcess);
+                // Inject DLL into the target process
+                InjectDLL(targetProcess);
+            }
+            catch (ArgumentException)
+            {
+                ShowStaleProcessMessage(selectedProcessEntry);
+            }
+            catch (InvalidOperationException)
+            {
+                ShowStaleProcessMessage(selectedProcessEntry);
+            }
+            finally
+            {
+                targetProcess.Dispose();
+            }
 
             //await Task.Delay(50);
             //btnInject.BackColor = System.Drawing.SystemColors.MenuHighlight;
