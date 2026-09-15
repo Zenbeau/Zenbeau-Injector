@@ -17,8 +17,13 @@ namespace Zenbeau_Injector
         private string favoriteProcessName;
         private bool watchFavoriteProcess;
         private bool isUpdatingProcessSelection;
-        private readonly Timer processWatchTimer = new Timer { Interval = 3000 };
+        private readonly Timer processWatchTimer = new Timer { Interval = 2000 };
+        private readonly Timer runtimeStatusTimer = new Timer { Interval = 2000 };
         private Process watchedFavoriteProcess;
+
+        private static readonly Color PositiveStatusColor = Color.LightGreen;
+        private static readonly Color NegativeStatusColor = Color.Salmon;
+        private static readonly Color NeutralStatusColor = Color.White;
 
         public Form1()
         {
@@ -69,6 +74,7 @@ namespace Zenbeau_Injector
                     dllPath = openFileDialog.FileName;
                     txtFilePath.Text = dllPath;
                     SaveSettings(); // Save settings when the DLL path is selected
+                    UpdateRuntimeStatus();
                 }
             }
             //await Task.Delay(50); // Asynchronous delay
@@ -225,6 +231,7 @@ namespace Zenbeau_Injector
                 cmbProcesses.Text = string.Empty;
                 cmbProcesses.DroppedDown = true;
                 isUpdatingProcessSelection = false;
+                UpdateRuntimeStatus();
                 return;
             }
 
@@ -234,6 +241,7 @@ namespace Zenbeau_Injector
             cmbProcesses.Text = selected;
             cmbProcesses.DroppedDown = false; // close dropdown
             isUpdatingProcessSelection = false;
+            UpdateRuntimeStatus();
         }
 
         private static bool IsProcessEntry(string item)
@@ -464,6 +472,7 @@ namespace Zenbeau_Injector
             //btnRefresh.BackColor = System.Drawing.Color.Orange;
 
             PopulateProcessList();
+            UpdateRuntimeStatus();
 
             //await Task.Delay(50); // Asynchronous delay
             //btnRefresh.BackColor = System.Drawing.SystemColors.MenuHighlight;
@@ -530,6 +539,8 @@ namespace Zenbeau_Injector
             chkWatchProcess.Checked = watchFavoriteProcess;
             chkWatchProcess.CheckedChanged += chkWatchProcess_CheckedChanged;
             processWatchTimer.Tick += processWatchTimer_Tick;
+            runtimeStatusTimer.Tick += runtimeStatusTimer_Tick;
+            runtimeStatusTimer.Start();
             if (watchFavoriteProcess)
             {
                 ShowWaitingStatus();
@@ -539,6 +550,140 @@ namespace Zenbeau_Injector
             {
                 ShowWatchStatus("Disabled", Color.White);
             }
+
+            UpdateRuntimeStatus();
+        }
+
+        private void runtimeStatusTimer_Tick(object sender, EventArgs e)
+        {
+            UpdateRuntimeStatus();
+        }
+
+        private void UpdateRuntimeStatus()
+        {
+            string selectedEntry = cmbProcesses.SelectedItem?.ToString();
+            bool hasSelectedProcess = IsProcessEntry(selectedEntry);
+            string processName = hasSelectedProcess
+                ? GetProcessNameFromEntry(selectedEntry)
+                : favoriteProcessName;
+
+            if (!hasSelectedProcess)
+            {
+                bool processFound = UpdateUnselectedProcessStatus(processName);
+
+                if (string.IsNullOrWhiteSpace(dllPath) || !File.Exists(dllPath))
+                    SetDllStatus("No DLL selected", NeutralStatusColor);
+                else if (!string.IsNullOrWhiteSpace(processName) && !processFound)
+                    SetDllStatus($"{Path.GetFileName(dllPath)} is not injected (process not found)", NegativeStatusColor);
+                else
+                    SetDllStatus("Select a running process to check", NeutralStatusColor);
+
+                return;
+            }
+
+            if (!TryGetSelectedProcess(out Process process))
+            {
+                SetProcessStatus($"{GetExecutableName(processName)} not found", NegativeStatusColor);
+                SetDllStatus(GetMissingProcessDllStatus(), NegativeStatusColor);
+                return;
+            }
+
+            try
+            {
+                SetProcessStatus($"{GetExecutableName(process.ProcessName)} found (PID {process.Id})", PositiveStatusColor);
+
+                if (string.IsNullOrWhiteSpace(dllPath) || !File.Exists(dllPath))
+                {
+                    SetDllStatus("No DLL selected", NeutralStatusColor);
+                    return;
+                }
+
+                string dllName = Path.GetFileName(dllPath);
+                bool isInjected = IsDllLoaded(process, dllName);
+                SetDllStatus(
+                    $"{dllName} is {(isInjected ? "injected" : "not injected")}",
+                    isInjected ? PositiveStatusColor : NegativeStatusColor);
+            }
+            catch (ArgumentException)
+            {
+                SetProcessStatus($"{GetExecutableName(processName)} not found", NegativeStatusColor);
+                SetDllStatus(GetMissingProcessDllStatus(), NegativeStatusColor);
+            }
+            catch (InvalidOperationException)
+            {
+                SetProcessStatus($"{GetExecutableName(processName)} not found", NegativeStatusColor);
+                SetDllStatus(GetMissingProcessDllStatus(), NegativeStatusColor);
+            }
+            catch (System.ComponentModel.Win32Exception)
+            {
+                SetDllStatus("Unable to check", Color.Gold);
+            }
+            finally
+            {
+                process.Dispose();
+            }
+        }
+
+        private bool UpdateUnselectedProcessStatus(string processName)
+        {
+            if (string.IsNullOrWhiteSpace(processName))
+            {
+                SetProcessStatus("No process selected", NeutralStatusColor);
+                return false;
+            }
+
+            Process[] matchingProcesses = Process.GetProcessesByName(processName);
+            try
+            {
+                Process foundProcess = matchingProcesses
+                    .OrderByDescending(process => process.MainWindowHandle != IntPtr.Zero)
+                    .ThenBy(process => process.Id)
+                    .FirstOrDefault();
+
+                if (foundProcess == null)
+                {
+                    SetProcessStatus($"{GetExecutableName(processName)} not found", NegativeStatusColor);
+                    return false;
+                }
+
+                SetProcessStatus($"{GetExecutableName(processName)} found (not selected)", PositiveStatusColor);
+                return true;
+            }
+            finally
+            {
+                foreach (Process matchingProcess in matchingProcesses)
+                    matchingProcess.Dispose();
+            }
+        }
+
+        private string GetMissingProcessDllStatus()
+        {
+            if (string.IsNullOrWhiteSpace(dllPath) || !File.Exists(dllPath))
+                return "No DLL selected";
+
+            return $"{Path.GetFileName(dllPath)} is not injected (process not found)";
+        }
+
+        private static string GetExecutableName(string processName)
+        {
+            if (string.IsNullOrWhiteSpace(processName))
+                return "Process";
+
+            return processName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+                ? processName
+                : processName + ".exe";
+        }
+
+        private void SetProcessStatus(string message, Color color)
+        {
+            lblProcessStatus.Text = "Process status: " + message;
+            lblProcessStatus.ForeColor = color;
+        }
+
+        private void SetDllStatus(string message, Color color)
+        {
+            lblDllStatus.Text = "DLL status: " + message;
+            lblDllStatus.ForeColor = color;
         }
 
         private bool IsDllLoaded(Process process, string dllName)
@@ -641,7 +786,7 @@ namespace Zenbeau_Injector
                 $"{replacementEntry} will be selected automatically. Click Inject again to continue.",
                 "Restarted Process Found",
                 MessageBoxButtons.OK,
-                MessageBoxIcon.Information);
+                MessageBoxIcon.Error);
 
             isUpdatingProcessSelection = true;
             cmbProcesses.SelectedItem = replacementEntry;

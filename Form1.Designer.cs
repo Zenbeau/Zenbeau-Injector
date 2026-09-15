@@ -40,15 +40,18 @@ namespace Zenbeau_Injector
             this.btnRefresh = new System.Windows.Forms.Button();
             this.chkWatchProcess = new System.Windows.Forms.CheckBox();
             this.lblWatchStatus = new System.Windows.Forms.Label();
+            this.lblProcessStatus = new System.Windows.Forms.Label();
+            this.lblDllStatus = new System.Windows.Forms.Label();
             this.SuspendLayout();
             // 
             // btnInject
             // 
             this.btnInject.BackColor = System.Drawing.Color.LightGray;
             this.btnInject.Font = new System.Drawing.Font("Microsoft Sans Serif", 14.14286F);
-            this.btnInject.Location = new System.Drawing.Point(1094, 44);
+            this.btnInject.Location = new System.Drawing.Point(729, 28);
+            this.btnInject.Margin = new System.Windows.Forms.Padding(2, 2, 2, 2);
             this.btnInject.Name = "btnInject";
-            this.btnInject.Size = new System.Drawing.Size(156, 89);
+            this.btnInject.Size = new System.Drawing.Size(104, 57);
             this.btnInject.TabIndex = 0;
             this.btnInject.Text = "Inject";
             this.btnInject.UseVisualStyleBackColor = true;
@@ -58,9 +61,10 @@ namespace Zenbeau_Injector
             // 
             this.btnBrowse.BackColor = System.Drawing.Color.LightGray;
             this.btnBrowse.Font = new System.Drawing.Font("Microsoft Sans Serif", 14.14286F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
-            this.btnBrowse.Location = new System.Drawing.Point(780, 44);
+            this.btnBrowse.Location = new System.Drawing.Point(520, 28);
+            this.btnBrowse.Margin = new System.Windows.Forms.Padding(2, 2, 2, 2);
             this.btnBrowse.Name = "btnBrowse";
-            this.btnBrowse.Size = new System.Drawing.Size(244, 89);
+            this.btnBrowse.Size = new System.Drawing.Size(163, 57);
             this.btnBrowse.TabIndex = 1;
             this.btnBrowse.Text = "Browse File";
             this.btnBrowse.UseVisualStyleBackColor = true;
@@ -69,10 +73,11 @@ namespace Zenbeau_Injector
             // txtFilePath
             // 
             this.txtFilePath.Font = new System.Drawing.Font("Microsoft Sans Serif", 12F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
-            this.txtFilePath.Location = new System.Drawing.Point(284, 191);
+            this.txtFilePath.Location = new System.Drawing.Point(189, 122);
+            this.txtFilePath.Margin = new System.Windows.Forms.Padding(2, 2, 2, 2);
             this.txtFilePath.Name = "txtFilePath";
             this.txtFilePath.ReadOnly = true;
-            this.txtFilePath.Size = new System.Drawing.Size(1345, 44);
+            this.txtFilePath.Size = new System.Drawing.Size(898, 30);
             this.txtFilePath.TabIndex = 2;
             // 
             // cmbProcesses
@@ -80,9 +85,10 @@ namespace Zenbeau_Injector
             this.cmbProcesses.AutoCompleteMode = System.Windows.Forms.AutoCompleteMode.SuggestAppend;
             this.cmbProcesses.Font = new System.Drawing.Font("Microsoft Sans Serif", 12F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
             this.cmbProcesses.FormattingEnabled = true;
-            this.cmbProcesses.Location = new System.Drawing.Point(386, 327);
+            this.cmbProcesses.Location = new System.Drawing.Point(257, 209);
+            this.cmbProcesses.Margin = new System.Windows.Forms.Padding(2, 2, 2, 2);
             this.cmbProcesses.Name = "cmbProcesses";
-            this.cmbProcesses.Size = new System.Drawing.Size(1242, 45);
+            this.cmbProcesses.Size = new System.Drawing.Size(829, 33);
             this.cmbProcesses.TabIndex = 3;
             this.cmbProcesses.DropDown += new System.EventHandler(this.cmbProcesses_DropDown);
             this.cmbProcesses.MouseDown += new System.Windows.Forms.MouseEventHandler(this.cmbProcesses_MouseDown);
@@ -91,9 +97,10 @@ namespace Zenbeau_Injector
             // 
             this.label_processes.AutoSize = true;
             this.label_processes.Font = new System.Drawing.Font("Microsoft Sans Serif", 14.14286F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
-            this.label_processes.Location = new System.Drawing.Point(92, 327);
+            this.label_processes.Location = new System.Drawing.Point(61, 209);
+            this.label_processes.Margin = new System.Windows.Forms.Padding(2, 0, 2, 0);
             this.label_processes.Name = "label_processes";
-            this.label_processes.Size = new System.Drawing.Size(283, 44);
+            this.label_processes.Size = new System.Drawing.Size(181, 29);
             this.label_processes.TabIndex = 4;
             this.label_processes.Text = "Select Process:";
             // 
@@ -101,9 +108,10 @@ namespace Zenbeau_Injector
             // 
             this.label_path.AutoSize = true;
             this.label_path.Font = new System.Drawing.Font("Microsoft Sans Serif", 14.14286F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
-            this.label_path.Location = new System.Drawing.Point(92, 191);
+            this.label_path.Location = new System.Drawing.Point(61, 122);
+            this.label_path.Margin = new System.Windows.Forms.Padding(2, 0, 2, 0);
             this.label_path.Name = "label_path";
-            this.label_path.Size = new System.Drawing.Size(180, 44);
+            this.label_path.Size = new System.Drawing.Size(114, 29);
             this.label_path.TabIndex = 5;
             this.label_path.Text = "File Path:";
             // 
@@ -111,9 +119,10 @@ namespace Zenbeau_Injector
             // 
             this.btnRefresh.BackColor = System.Drawing.Color.LightGray;
             this.btnRefresh.Font = new System.Drawing.Font("Microsoft Sans Serif", 14.14286F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
-            this.btnRefresh.Location = new System.Drawing.Point(190, 44);
+            this.btnRefresh.Location = new System.Drawing.Point(127, 28);
+            this.btnRefresh.Margin = new System.Windows.Forms.Padding(2, 2, 2, 2);
             this.btnRefresh.Name = "btnRefresh";
-            this.btnRefresh.Size = new System.Drawing.Size(393, 89);
+            this.btnRefresh.Size = new System.Drawing.Size(262, 57);
             this.btnRefresh.TabIndex = 6;
             this.btnRefresh.Text = "Refresh Process List";
             this.btnRefresh.UseVisualStyleBackColor = true;
@@ -123,9 +132,10 @@ namespace Zenbeau_Injector
             // 
             this.chkWatchProcess.AutoSize = true;
             this.chkWatchProcess.Font = new System.Drawing.Font("Microsoft Sans Serif", 12F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
-            this.chkWatchProcess.Location = new System.Drawing.Point(386, 396);
+            this.chkWatchProcess.Location = new System.Drawing.Point(257, 253);
+            this.chkWatchProcess.Margin = new System.Windows.Forms.Padding(2, 2, 2, 2);
             this.chkWatchProcess.Name = "chkWatchProcess";
-            this.chkWatchProcess.Size = new System.Drawing.Size(366, 41);
+            this.chkWatchProcess.Size = new System.Drawing.Size(233, 29);
             this.chkWatchProcess.TabIndex = 7;
             this.chkWatchProcess.Text = "Watch favorite process";
             this.chkWatchProcess.UseVisualStyleBackColor = true;
@@ -135,18 +145,45 @@ namespace Zenbeau_Injector
             this.lblWatchStatus.AutoSize = true;
             this.lblWatchStatus.Font = new System.Drawing.Font("Microsoft Sans Serif", 11F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
             this.lblWatchStatus.ForeColor = System.Drawing.Color.White;
-            this.lblWatchStatus.Location = new System.Drawing.Point(386, 456);
+            this.lblWatchStatus.Location = new System.Drawing.Point(257, 292);
+            this.lblWatchStatus.Margin = new System.Windows.Forms.Padding(2, 0, 2, 0);
             this.lblWatchStatus.Name = "lblWatchStatus";
-            this.lblWatchStatus.Size = new System.Drawing.Size(287, 36);
+            this.lblWatchStatus.Size = new System.Drawing.Size(198, 24);
             this.lblWatchStatus.TabIndex = 8;
             this.lblWatchStatus.Text = "Watch status: Disabled";
             // 
+            // lblProcessStatus
+            // 
+            this.lblProcessStatus.AutoSize = true;
+            this.lblProcessStatus.Font = new System.Drawing.Font("Microsoft Sans Serif", 11F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
+            this.lblProcessStatus.ForeColor = System.Drawing.Color.White;
+            this.lblProcessStatus.Location = new System.Drawing.Point(257, 346);
+            this.lblProcessStatus.Margin = new System.Windows.Forms.Padding(2, 0, 2, 0);
+            this.lblProcessStatus.Name = "lblProcessStatus";
+            this.lblProcessStatus.Size = new System.Drawing.Size(348, 24);
+            this.lblProcessStatus.TabIndex = 9;
+            this.lblProcessStatus.Text = "Process status: No process selected";
+            // 
+            // lblDllStatus
+            // 
+            this.lblDllStatus.AutoSize = true;
+            this.lblDllStatus.Font = new System.Drawing.Font("Microsoft Sans Serif", 11F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
+            this.lblDllStatus.ForeColor = System.Drawing.Color.White;
+            this.lblDllStatus.Location = new System.Drawing.Point(257, 384);
+            this.lblDllStatus.Margin = new System.Windows.Forms.Padding(2, 0, 2, 0);
+            this.lblDllStatus.Name = "lblDllStatus";
+            this.lblDllStatus.Size = new System.Drawing.Size(271, 24);
+            this.lblDllStatus.TabIndex = 10;
+            this.lblDllStatus.Text = "DLL status: No DLL selected";
+            // 
             // Form1
             // 
-            this.AutoScaleDimensions = new System.Drawing.SizeF(12F, 25F);
+            this.AutoScaleDimensions = new System.Drawing.SizeF(8F, 16F);
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
-            this.BackColor = System.Drawing.Color.Teal;
-            this.ClientSize = new System.Drawing.Size(1782, 777);
+            this.BackColor = System.Drawing.Color.SlateGray;
+            this.ClientSize = new System.Drawing.Size(1188, 497);
+            this.Controls.Add(this.lblDllStatus);
+            this.Controls.Add(this.lblProcessStatus);
             this.Controls.Add(this.btnRefresh);
             this.Controls.Add(this.chkWatchProcess);
             this.Controls.Add(this.lblWatchStatus);
@@ -158,6 +195,7 @@ namespace Zenbeau_Injector
             this.Controls.Add(this.btnInject);
             this.FormBorderStyle = System.Windows.Forms.FormBorderStyle.FixedDialog;
             this.Icon = ((System.Drawing.Icon)(resources.GetObject("$this.Icon")));
+            this.Margin = new System.Windows.Forms.Padding(2, 2, 2, 2);
             this.MaximizeBox = false;
             this.Name = "Form1";
             this.Text = "Zenbeau\'s Injector";
@@ -178,6 +216,8 @@ namespace Zenbeau_Injector
         private Button btnRefresh;
         private CheckBox chkWatchProcess;
         private Label lblWatchStatus;
+        private Label lblProcessStatus;
+        private Label lblDllStatus;
     }
 }
 
