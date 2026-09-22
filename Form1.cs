@@ -22,7 +22,7 @@ namespace Zenbeau_Injector
         private Process watchedFavoriteProcess;
 
         private static readonly Color PositiveStatusColor = Color.LightGreen;
-        private static readonly Color NegativeStatusColor = Color.Salmon;
+        private static readonly Color NegativeStatusColor = Color.LightCoral;
         private static readonly Color NeutralStatusColor = Color.White;
 
         public Form1()
@@ -467,11 +467,39 @@ namespace Zenbeau_Injector
             e.SuppressKeyPress = true;
         }
 
-        private async void btnRefresh_Click(object sender, EventArgs e)
+        private void btnRefresh_Click(object sender, EventArgs e)
         {
             //btnRefresh.BackColor = System.Drawing.Color.Orange;
 
+            string selectedProcessEntry = cmbProcesses.SelectedItem?.ToString();
+            string selectedProcessName = IsProcessEntry(selectedProcessEntry)
+                ? GetProcessNameFromEntry(selectedProcessEntry)
+                : string.Empty;
+
+            isUpdatingProcessSelection = true;
             PopulateProcessList();
+
+            if (!string.IsNullOrWhiteSpace(selectedProcessName))
+            {
+                string refreshedProcessEntry = cmbProcesses.Items
+                    .Cast<object>()
+                    .Select(item => item?.ToString())
+                    .FirstOrDefault(entry => string.Equals(entry, selectedProcessEntry, StringComparison.OrdinalIgnoreCase))
+                    ?? cmbProcesses.Items
+                        .Cast<object>()
+                        .Select(item => item?.ToString())
+                        .FirstOrDefault(entry => IsProcessEntry(entry)
+                            && string.Equals(GetProcessNameFromEntry(entry), selectedProcessName, StringComparison.OrdinalIgnoreCase));
+
+                if (refreshedProcessEntry != null)
+                {
+                    cmbProcesses.SelectedItem = refreshedProcessEntry;
+                    cmbProcesses.Text = refreshedProcessEntry;
+                    cmbProcesses.DroppedDown = false;
+                }
+            }
+
+            isUpdatingProcessSelection = false;
             UpdateRuntimeStatus();
 
             //await Task.Delay(50); // Asynchronous delay
@@ -581,11 +609,16 @@ namespace Zenbeau_Injector
                 return;
             }
 
-            if (!TryGetSelectedProcess(out Process process))
+            Process process;
+            if (!TryGetSelectedProcess(out process))
             {
-                SetProcessStatus($"{GetExecutableName(processName)} not found", NegativeStatusColor);
-                SetDllStatus(GetMissingProcessDllStatus(), NegativeStatusColor);
-                return;
+                bool replacementSelected = TrySelectRestartedProcess(processName);
+                if (!replacementSelected || !TryGetSelectedProcess(out process))
+                {
+                    SetProcessStatus($"{GetExecutableName(processName)} not found", NegativeStatusColor);
+                    SetDllStatus(GetMissingProcessDllStatus(), NegativeStatusColor);
+                    return;
+                }
             }
 
             try
@@ -621,6 +654,63 @@ namespace Zenbeau_Injector
             finally
             {
                 process.Dispose();
+            }
+        }
+
+        private bool TrySelectRestartedProcess(string processName)
+        {
+            if (string.IsNullOrWhiteSpace(processName))
+                return false;
+
+            Process[] matchingProcesses = Process.GetProcessesByName(processName);
+            try
+            {
+                Process replacementProcess = matchingProcesses
+                    .OrderByDescending(candidate => candidate.MainWindowHandle != IntPtr.Zero)
+                    .ThenBy(candidate => candidate.Id)
+                    .FirstOrDefault();
+
+                if (replacementProcess == null)
+                    return false;
+
+                string expectedEntry = $"{replacementProcess.ProcessName} ({replacementProcess.Id})";
+                bool wasUpdatingSelection = isUpdatingProcessSelection;
+
+                try
+                {
+                    isUpdatingProcessSelection = true;
+                    PopulateProcessList();
+
+                    string replacementEntry = cmbProcesses.Items
+                        .Cast<object>()
+                        .Select(item => item?.ToString())
+                        .FirstOrDefault(entry => string.Equals(entry, expectedEntry, StringComparison.OrdinalIgnoreCase));
+
+                    if (replacementEntry == null)
+                        return false;
+
+                    cmbProcesses.SelectedItem = replacementEntry;
+                    cmbProcesses.Text = replacementEntry;
+                    cmbProcesses.DroppedDown = false;
+                    return true;
+                }
+                finally
+                {
+                    isUpdatingProcessSelection = wasUpdatingSelection;
+                }
+            }
+            catch (ArgumentException)
+            {
+                return false;
+            }
+            catch (InvalidOperationException)
+            {
+                return false;
+            }
+            finally
+            {
+                foreach (Process matchingProcess in matchingProcesses)
+                    matchingProcess.Dispose();
             }
         }
 

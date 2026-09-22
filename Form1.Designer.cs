@@ -32,6 +32,9 @@ namespace Zenbeau_Injector
         {
             System.ComponentModel.ComponentResourceManager resources = new System.ComponentModel.ComponentResourceManager(typeof(Form1));
             this.btnInject = new System.Windows.Forms.Button();
+            this.pnlInjectAccent = new System.Windows.Forms.Panel();
+            this.pnlBrowseAccent = new System.Windows.Forms.Panel();
+            this.pnlRefreshAccent = new System.Windows.Forms.Panel();
             this.btnBrowse = new System.Windows.Forms.Button();
             this.txtFilePath = new System.Windows.Forms.TextBox();
             this.cmbProcesses = new System.Windows.Forms.ComboBox();
@@ -39,15 +42,16 @@ namespace Zenbeau_Injector
             this.label_path = new System.Windows.Forms.Label();
             this.btnRefresh = new System.Windows.Forms.Button();
             this.chkWatchProcess = new System.Windows.Forms.CheckBox();
-            this.lblWatchStatus = new System.Windows.Forms.Label();
-            this.lblProcessStatus = new System.Windows.Forms.Label();
-            this.lblDllStatus = new System.Windows.Forms.Label();
+            this.lblWatchStatus = new Zenbeau_Injector.ShadowStatusLabel();
+            this.lblProcessStatus = new Zenbeau_Injector.ShadowStatusLabel();
+            this.lblDllStatus = new Zenbeau_Injector.ShadowStatusLabel();
             this.SuspendLayout();
             // 
             // btnInject
             // 
             this.btnInject.BackColor = System.Drawing.Color.LightGray;
-            this.btnInject.Font = new System.Drawing.Font("Microsoft Sans Serif", 14.14286F);
+            this.btnInject.Font = new System.Drawing.Font("Microsoft Sans Serif", 14.14286F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
+            this.btnInject.ForeColor = System.Drawing.Color.Black;
             this.btnInject.Location = new System.Drawing.Point(729, 28);
             this.btnInject.Margin = new System.Windows.Forms.Padding(2, 2, 2, 2);
             this.btnInject.Name = "btnInject";
@@ -56,11 +60,39 @@ namespace Zenbeau_Injector
             this.btnInject.Text = "Inject";
             this.btnInject.UseVisualStyleBackColor = true;
             this.btnInject.Click += new System.EventHandler(this.btnInject_Click);
+            //
+            // pnlInjectAccent
+            //
+            this.pnlInjectAccent.BackColor = System.Drawing.Color.Crimson;
+            this.pnlInjectAccent.Location = new System.Drawing.Point(729, 85);
+            this.pnlInjectAccent.Margin = new System.Windows.Forms.Padding(2, 2, 2, 2);
+            this.pnlInjectAccent.Name = "pnlInjectAccent";
+            this.pnlInjectAccent.Size = new System.Drawing.Size(104, 5);
+            this.pnlInjectAccent.TabIndex = 11;
+            //
+            // pnlBrowseAccent
+            //
+            this.pnlBrowseAccent.BackColor = System.Drawing.SystemColors.MenuHighlight;
+            this.pnlBrowseAccent.Location = new System.Drawing.Point(520, 85);
+            this.pnlBrowseAccent.Margin = new System.Windows.Forms.Padding(2, 2, 2, 2);
+            this.pnlBrowseAccent.Name = "pnlBrowseAccent";
+            this.pnlBrowseAccent.Size = new System.Drawing.Size(163, 5);
+            this.pnlBrowseAccent.TabIndex = 12;
+            //
+            // pnlRefreshAccent
+            //
+            this.pnlRefreshAccent.BackColor = System.Drawing.SystemColors.MenuHighlight;
+            this.pnlRefreshAccent.Location = new System.Drawing.Point(127, 85);
+            this.pnlRefreshAccent.Margin = new System.Windows.Forms.Padding(2, 2, 2, 2);
+            this.pnlRefreshAccent.Name = "pnlRefreshAccent";
+            this.pnlRefreshAccent.Size = new System.Drawing.Size(262, 5);
+            this.pnlRefreshAccent.TabIndex = 13;
             // 
             // btnBrowse
             // 
             this.btnBrowse.BackColor = System.Drawing.Color.LightGray;
             this.btnBrowse.Font = new System.Drawing.Font("Microsoft Sans Serif", 14.14286F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
+            this.btnBrowse.ForeColor = System.Drawing.Color.Black;
             this.btnBrowse.Location = new System.Drawing.Point(520, 28);
             this.btnBrowse.Margin = new System.Windows.Forms.Padding(2, 2, 2, 2);
             this.btnBrowse.Name = "btnBrowse";
@@ -119,6 +151,7 @@ namespace Zenbeau_Injector
             // 
             this.btnRefresh.BackColor = System.Drawing.Color.LightGray;
             this.btnRefresh.Font = new System.Drawing.Font("Microsoft Sans Serif", 14.14286F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
+            this.btnRefresh.ForeColor = System.Drawing.Color.Black;
             this.btnRefresh.Location = new System.Drawing.Point(127, 28);
             this.btnRefresh.Margin = new System.Windows.Forms.Padding(2, 2, 2, 2);
             this.btnRefresh.Name = "btnRefresh";
@@ -143,7 +176,7 @@ namespace Zenbeau_Injector
             // lblWatchStatus
             // 
             this.lblWatchStatus.AutoSize = true;
-            this.lblWatchStatus.Font = new System.Drawing.Font("Microsoft Sans Serif", 11F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
+            this.lblWatchStatus.Font = new System.Drawing.Font("Microsoft Sans Serif", 11F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
             this.lblWatchStatus.ForeColor = System.Drawing.Color.White;
             this.lblWatchStatus.Location = new System.Drawing.Point(257, 292);
             this.lblWatchStatus.Margin = new System.Windows.Forms.Padding(2, 0, 2, 0);
@@ -184,6 +217,9 @@ namespace Zenbeau_Injector
             this.ClientSize = new System.Drawing.Size(1188, 497);
             this.Controls.Add(this.lblDllStatus);
             this.Controls.Add(this.lblProcessStatus);
+            this.Controls.Add(this.pnlInjectAccent);
+            this.Controls.Add(this.pnlBrowseAccent);
+            this.Controls.Add(this.pnlRefreshAccent);
             this.Controls.Add(this.btnRefresh);
             this.Controls.Add(this.chkWatchProcess);
             this.Controls.Add(this.lblWatchStatus);
@@ -208,6 +244,9 @@ namespace Zenbeau_Injector
         #endregion
 
         private System.Windows.Forms.Button btnInject;
+        private System.Windows.Forms.Panel pnlInjectAccent;
+        private System.Windows.Forms.Panel pnlBrowseAccent;
+        private System.Windows.Forms.Panel pnlRefreshAccent;
         private System.Windows.Forms.Button btnBrowse;
         private System.Windows.Forms.TextBox txtFilePath;
         private System.Windows.Forms.ComboBox cmbProcesses;
