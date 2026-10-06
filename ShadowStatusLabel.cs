@@ -12,6 +12,8 @@ namespace Zenbeau_Injector
             TextFormatFlags flags = TextFormatFlags.Left
                 | TextFormatFlags.Top
                 | TextFormatFlags.NoPadding
+                | TextFormatFlags.WordBreak
+                | TextFormatFlags.EndEllipsis
                 | TextFormatFlags.PreserveGraphicsClipping;
 
             if (!UseMnemonic)

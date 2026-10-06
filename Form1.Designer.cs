@@ -229,10 +229,10 @@ namespace Zenbeau_Injector
             this.Controls.Add(this.txtFilePath);
             this.Controls.Add(this.btnBrowse);
             this.Controls.Add(this.btnInject);
-            this.FormBorderStyle = System.Windows.Forms.FormBorderStyle.FixedDialog;
+            this.FormBorderStyle = System.Windows.Forms.FormBorderStyle.Sizable;
             this.Icon = ((System.Drawing.Icon)(resources.GetObject("$this.Icon")));
             this.Margin = new System.Windows.Forms.Padding(2, 2, 2, 2);
-            this.MaximizeBox = false;
+            this.MaximizeBox = true;
             this.Name = "Form1";
             this.Text = "Zenbeau\'s Injector";
             this.Load += new System.EventHandler(this.Form1_Load);

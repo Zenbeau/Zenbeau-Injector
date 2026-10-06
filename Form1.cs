@@ -17,8 +17,8 @@ namespace Zenbeau_Injector
         private string favoriteProcessName;
         private bool watchFavoriteProcess;
         private bool isUpdatingProcessSelection;
-        private readonly Timer processWatchTimer = new Timer { Interval = 2000 };
-        private readonly Timer runtimeStatusTimer = new Timer { Interval = 2000 };
+        private readonly Timer processWatchTimer = new Timer { Interval = 3000 };
+        private readonly Timer runtimeStatusTimer = new Timer { Interval = 3000 };
         private Process watchedFavoriteProcess;
 
         private static readonly Color PositiveStatusColor = Color.LightGreen;
@@ -28,10 +28,15 @@ namespace Zenbeau_Injector
         public Form1()
         {
             InitializeComponent();
+            InitializeResponsiveLayout();
+            RestoreWindowPlacement();
         }
 
         [DllImport("kernel32.dll", SetLastError = true)]
         static extern IntPtr OpenProcess(uint processAccess, bool bInheritHandle, int processId);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        static extern bool CloseHandle(IntPtr handle);
 
         [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Auto)]
         static extern IntPtr GetModuleHandle(string lpModuleName);
@@ -54,10 +59,16 @@ namespace Zenbeau_Injector
         [DllImport("psapi.dll", SetLastError = true)]
         static extern bool EnumProcessModules(IntPtr hProcess, IntPtr[] lphModule, uint cb, out uint lpcbNeeded);
 
-        [DllImport("psapi.dll", SetLastError = true)]
+        [DllImport("psapi.dll", SetLastError = true, CharSet = CharSet.Unicode)]
         static extern uint GetModuleFileNameEx(IntPtr hProcess, IntPtr hModule, StringBuilder lpFilename, int nSize);
 
-        const uint PROCESS_ALL_ACCESS = 0x1F0FFF;
+        const uint PROCESS_CREATE_THREAD = 0x0002;
+        const uint PROCESS_VM_OPERATION = 0x0008;
+        const uint PROCESS_VM_READ = 0x0010;
+        const uint PROCESS_VM_WRITE = 0x0020;
+        const uint PROCESS_QUERY_INFORMATION = 0x0400;
+        const uint PROCESS_INJECT_ACCESS = PROCESS_CREATE_THREAD | PROCESS_QUERY_INFORMATION |
+            PROCESS_VM_OPERATION | PROCESS_VM_WRITE | PROCESS_VM_READ;
         const uint MEM_COMMIT = 0x1000;
         const uint PAGE_READWRITE = 0x04;
         const uint MAX_PATH = 260;
@@ -361,8 +372,8 @@ namespace Zenbeau_Injector
             ShowWatchStatus($"{GetFavoriteExecutableName()} found (PID {favorite.Id})", Color.LightGreen);
             if (string.Equals(cmbProcesses.SelectedItem?.ToString(), favoriteEntry, StringComparison.OrdinalIgnoreCase))
             {
-                MonitorFavoriteProcess(favorite);
-                processWatchTimer.Stop();
+                if (MonitorFavoriteProcess(favorite))
+                    processWatchTimer.Stop();
                 return;
             }
 
@@ -376,11 +387,11 @@ namespace Zenbeau_Injector
             }
             isUpdatingProcessSelection = false;
 
-            MonitorFavoriteProcess(favorite);
-            processWatchTimer.Stop();
+            if (MonitorFavoriteProcess(favorite))
+                processWatchTimer.Stop();
         }
 
-        private void MonitorFavoriteProcess(Process process)
+        private bool MonitorFavoriteProcess(Process process)
         {
             StopMonitoringFavoriteProcess();
             watchedFavoriteProcess = process;
@@ -389,12 +400,21 @@ namespace Zenbeau_Injector
             {
                 watchedFavoriteProcess.EnableRaisingEvents = true;
                 watchedFavoriteProcess.Exited += watchedFavoriteProcess_Exited;
+                return true;
+            }
+            catch (System.ComponentModel.Win32Exception)
+            {
+                StopMonitoringFavoriteProcess();
+                ShowWatchStatus($"{GetFavoriteExecutableName()} found; checking periodically", Color.Gold);
+                processWatchTimer.Start();
+                return false;
             }
             catch (InvalidOperationException)
             {
                 StopMonitoringFavoriteProcess();
                 ShowWaitingStatus();
                 processWatchTimer.Start();
+                return false;
             }
         }
 
@@ -587,6 +607,7 @@ namespace Zenbeau_Injector
             UpdateRuntimeStatus();
         }
 
+
         private void UpdateRuntimeStatus()
         {
             string selectedEntry = cmbProcesses.SelectedItem?.ToString();
@@ -594,37 +615,36 @@ namespace Zenbeau_Injector
             string processName = hasSelectedProcess
                 ? GetProcessNameFromEntry(selectedEntry)
                 : favoriteProcessName;
+            Process process = null;
 
-            if (!hasSelectedProcess)
-            {
-                bool processFound = UpdateUnselectedProcessStatus(processName);
-
-                if (string.IsNullOrWhiteSpace(dllPath) || !File.Exists(dllPath))
-                    SetDllStatus("No DLL selected", NeutralStatusColor);
-                else if (!string.IsNullOrWhiteSpace(processName) && !processFound)
-                    SetDllStatus($"{Path.GetFileName(dllPath)} is not injected (process not found)", NegativeStatusColor);
-                else
-                    SetDllStatus("Select a running process to check", NeutralStatusColor);
-
-                return;
-            }
-
-            Process process;
-            if (!TryGetSelectedProcess(out process))
-            {
-                bool replacementSelected = TrySelectRestartedProcess(processName);
-                if (!replacementSelected || !TryGetSelectedProcess(out process))
-                {
-                    SetProcessStatus($"{GetExecutableName(processName)} not found", NegativeStatusColor);
-                    SetDllStatus(GetMissingProcessDllStatus(), NegativeStatusColor);
-                    return;
-                }
-            }
-
+            // Include lookup/reselection in the handler: these can also fail
+            // when Windows refuses access or the selected process exits.
             try
             {
-                SetProcessStatus($"{GetExecutableName(process.ProcessName)} found (PID {process.Id})", PositiveStatusColor);
+                if (!hasSelectedProcess)
+                {
+                    bool processFound = UpdateUnselectedProcessStatus(processName);
+                    if (string.IsNullOrWhiteSpace(dllPath) || !File.Exists(dllPath))
+                        SetDllStatus("No DLL selected", NeutralStatusColor);
+                    else if (!string.IsNullOrWhiteSpace(processName) && !processFound)
+                        SetDllStatus($"{Path.GetFileName(dllPath)} is not injected (process not found)", NegativeStatusColor);
+                    else
+                        SetDllStatus("Select a running process to check", NeutralStatusColor);
+                    return;
+                }
 
+                if (!TryGetSelectedProcess(out process))
+                {
+                    bool replacementSelected = TrySelectRestartedProcess(processName);
+                    if (!replacementSelected || !TryGetSelectedProcess(out process))
+                    {
+                        SetProcessStatus($"{GetExecutableName(processName)} not found", NegativeStatusColor);
+                        SetDllStatus(GetMissingProcessDllStatus(), NegativeStatusColor);
+                        return;
+                    }
+                }
+
+                SetProcessStatus($"{GetExecutableName(process.ProcessName)} found (PID {process.Id})", PositiveStatusColor);
                 if (string.IsNullOrWhiteSpace(dllPath) || !File.Exists(dllPath))
                 {
                     SetDllStatus("No DLL selected", NeutralStatusColor);
@@ -633,8 +653,7 @@ namespace Zenbeau_Injector
 
                 string dllName = Path.GetFileName(dllPath);
                 bool isInjected = IsDllLoaded(process, dllName);
-                SetDllStatus(
-                    $"{dllName} is {(isInjected ? "injected" : "not injected")}",
+                SetDllStatus($"{dllName} is {(isInjected ? "injected" : "not injected")}",
                     isInjected ? PositiveStatusColor : NegativeStatusColor);
             }
             catch (ArgumentException)
@@ -647,13 +666,25 @@ namespace Zenbeau_Injector
                 SetProcessStatus($"{GetExecutableName(processName)} not found", NegativeStatusColor);
                 SetDllStatus(GetMissingProcessDllStatus(), NegativeStatusColor);
             }
-            catch (System.ComponentModel.Win32Exception)
+            catch (System.ComponentModel.Win32Exception error)
             {
-                SetDllStatus("Unable to check", Color.Gold);
+                if (error.NativeErrorCode == 5)
+                {
+                    SetProcessStatus($"{GetExecutableName(processName)}: access denied", Color.Gold);
+                    SetDllStatus("Unable to check (access denied)", Color.Gold);
+                }
+                else if (error.NativeErrorCode == 299)
+                {
+                    SetDllStatus("Unable to check: use the injector matching the process architecture", Color.Gold);
+                }
+                else
+                {
+                    SetDllStatus($"Unable to check (Windows error {error.NativeErrorCode})", Color.Gold);
+                }
             }
             finally
             {
-                process.Dispose();
+                process?.Dispose();
             }
         }
 
@@ -776,32 +807,49 @@ namespace Zenbeau_Injector
             lblDllStatus.ForeColor = color;
         }
 
+
         private bool IsDllLoaded(Process process, string dllName)
         {
-            IntPtr[] modules = new IntPtr[1024];
-            uint bytesNeeded;
+            // Process.Handle requests broad access. A status query needs only
+            // query information and memory read permissions.
+            IntPtr handle = OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, false, process.Id);
+            if (handle == IntPtr.Zero)
+                throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
 
-            // Call EnumProcessModules and check for success
-            bool success = EnumProcessModules(process.Handle, modules, (uint)(IntPtr.Size * modules.Length), out bytesNeeded);
-            if (!success)
+            try
             {
-                return false; // Return false if enumeration fails
-            }
+                IntPtr[] modules = new IntPtr[1024];
+                uint bytesNeeded;
+                uint capacity = (uint)(IntPtr.Size * modules.Length);
+                if (!EnumProcessModules(handle, modules, capacity, out bytesNeeded))
+                    throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
 
-            int moduleCount = (int)(bytesNeeded / (uint)IntPtr.Size);
-            for (int i = 0; i < moduleCount; i++)
-            {
-                StringBuilder moduleName = new StringBuilder((int)MAX_PATH);
-                uint length = GetModuleFileNameEx(process.Handle, modules[i], moduleName, moduleName.Capacity);
-                if (length > 0)
+                if (bytesNeeded > capacity)
                 {
-                    if (moduleName.ToString().EndsWith(dllName, StringComparison.OrdinalIgnoreCase))
-                    {
-                        return true;
-                    }
+                    modules = new IntPtr[checked((int)((bytesNeeded + (uint)IntPtr.Size - 1) / (uint)IntPtr.Size))];
+                    capacity = (uint)(IntPtr.Size * modules.Length);
+                    if (!EnumProcessModules(handle, modules, capacity, out bytesNeeded))
+                        throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+                    if (bytesNeeded > capacity)
+                        throw new System.ComponentModel.Win32Exception(234); // Module list changed; retry on next tick.
                 }
+
+                int moduleCount = (int)(bytesNeeded / (uint)IntPtr.Size);
+                for (int i = 0; i < moduleCount; i++)
+                {
+                    StringBuilder moduleName = new StringBuilder((int)MAX_PATH);
+                    uint length = GetModuleFileNameEx(handle, modules[i], moduleName, moduleName.Capacity);
+                    if (length == 0)
+                        throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+                    if (string.Equals(Path.GetFileName(moduleName.ToString()), dllName, StringComparison.OrdinalIgnoreCase))
+                        return true;
+                }
+                return false;
             }
-            return false;
+            finally
+            {
+                CloseHandle(handle);
+            }
         }
 
         private bool TryGetSelectedProcess(out Process process)
@@ -821,13 +869,9 @@ namespace Zenbeau_Injector
             try
             {
                 process = Process.GetProcessById(pid);
-                if (process.HasExited)
-                {
-                    process.Dispose();
-                    process = null;
-                    return false;
-                }
-
+                // GetProcessById verifies that the PID exists. HasExited adds
+                // an unnecessary process-handle permission check here; callers
+                // already handle a process exiting during the operation.
                 return true;
             }
             catch (ArgumentException)
@@ -906,14 +950,15 @@ namespace Zenbeau_Injector
                 return;
             }
 
-            if (!TryGetSelectedProcess(out Process targetProcess))
-            {
-                ShowStaleProcessMessage(selectedProcessEntry);
-                return;
-            }
-
+            Process targetProcess = null;
             try
             {
+                if (!TryGetSelectedProcess(out targetProcess))
+                {
+                    ShowStaleProcessMessage(selectedProcessEntry);
+                    return;
+                }
+
                 // Check if DLL is already loaded
                 if (IsDllLoaded(targetProcess, Path.GetFileName(dllPath)))
                 {
@@ -934,9 +979,16 @@ namespace Zenbeau_Injector
             {
                 ShowStaleProcessMessage(selectedProcessEntry);
             }
+            catch (System.ComponentModel.Win32Exception error)
+            {
+                string message = error.NativeErrorCode == 5
+                    ? "Windows denied access to the selected process. Injection was not completed."
+                    : $"Unable to access the selected process (Windows error {error.NativeErrorCode}).";
+                MessageBox.Show(message, "Process Access Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
             finally
             {
-                targetProcess.Dispose();
+                targetProcess?.Dispose();
             }
 
             //await Task.Delay(50);
@@ -945,7 +997,7 @@ namespace Zenbeau_Injector
 
         private void InjectDLL(Process targetProcess)
         {
-            IntPtr processHandle = OpenProcess(PROCESS_ALL_ACCESS, false, targetProcess.Id);
+            IntPtr processHandle = OpenProcess(PROCESS_INJECT_ACCESS, false, targetProcess.Id);
             if (processHandle == IntPtr.Zero)
             {
                 MessageBox.Show("Failed to open process.", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
