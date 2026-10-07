@@ -96,6 +96,12 @@
     <Compile Include="Form1.WindowPlacement.cs">
       <DependentUpon>Form1.cs</DependentUpon>
     </Compile>
+    <Compile Include="Form1.ProcessIcons.cs">
+      <DependentUpon>Form1.cs</DependentUpon>
+    </Compile>
+    <Compile Include="Form1.Hotkeys.cs">
+      <DependentUpon>Form1.cs</DependentUpon>
+    </Compile>
     <Compile Include="Program.cs" />
     <Compile Include="ShadowStatusLabel.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />

@@ -17,9 +17,59 @@ namespace Zenbeau_Injector
         private string favoriteProcessName;
         private bool watchFavoriteProcess;
         private bool isUpdatingProcessSelection;
+        private int processWheelDelta;
         private readonly Timer processWatchTimer = new Timer { Interval = 3000 };
         private readonly Timer runtimeStatusTimer = new Timer { Interval = 3000 };
         private Process watchedFavoriteProcess;
+        private List<string> foregroundProcessEntries = new List<string>();
+        private List<string> backgroundProcessEntries = new List<string>();
+
+        private delegate bool EnumWindowsCallback(IntPtr window, IntPtr data);
+        [DllImport("user32.dll")]
+        private static extern bool EnumWindows(EnumWindowsCallback callback, IntPtr data);
+        [DllImport("user32.dll")]
+        private static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
+        [DllImport("user32.dll")]
+        private static extern bool IsWindowVisible(IntPtr window);
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetWindow(IntPtr window, uint command);
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct NativeRect { public int Left, Top, Right, Bottom; }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct ComboBoxInfo
+        {
+            public int Size;
+            public NativeRect Item, Button;
+            public uint ButtonState;
+            public IntPtr Combo, Edit, List;
+        }
+
+        [DllImport("user32.dll")]
+        private static extern bool GetComboBoxInfo(IntPtr combo, ref ComboBoxInfo info);
+
+        private bool IsProcessWheelTarget(IntPtr window, out ComboBoxInfo info)
+        {
+            info = new ComboBoxInfo { Size = Marshal.SizeOf(typeof(ComboBoxInfo)) };
+            return cmbProcesses.IsHandleCreated && GetComboBoxInfo(cmbProcesses.Handle, ref info)
+                && (window == info.Combo || window == info.Edit || window == info.List);
+        }
+
+        private void ScrollProcessList(int delta, IntPtr list)
+        {
+            // Wheel input changes the viewport, never the selected process.
+            // Let clicks and keyboard navigation retain their normal selection behavior.
+            if (!cmbProcesses.DroppedDown) return;
+            processWheelDelta += delta;
+            int steps = processWheelDelta / 120;
+            processWheelDelta %= 120;
+            int lines = SystemInformation.MouseWheelScrollLines;
+            int command = lines < 0 ? (steps > 0 ? 2 : 3) : (steps > 0 ? 0 : 1);
+            int count = Math.Abs(steps) * (lines < 0 ? 1 : lines);
+            for (int i = 0; i < count; i++)
+                SendMessage(list, 0x0115 /* WM_VSCROLL */, new IntPtr(command), IntPtr.Zero);
+        }
 
         private static readonly Color PositiveStatusColor = Color.LightGreen;
         private static readonly Color NegativeStatusColor = Color.LightCoral;
@@ -28,6 +78,7 @@ namespace Zenbeau_Injector
         public Form1()
         {
             InitializeComponent();
+            InitializeProcessIcons();
             InitializeResponsiveLayout();
             RestoreWindowPlacement();
         }
@@ -54,6 +105,34 @@ namespace Zenbeau_Injector
         static extern bool IsWow64Process(IntPtr hProcess, out bool wow64Process);
 
         [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool IsWow64Process2(IntPtr process, out ushort processMachine, out ushort nativeMachine);
+
+        private static bool IsMatchingProcessArchitecture(int processId)
+        {
+            // Architecture queries need no memory access or injection permissions.
+            IntPtr handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, processId);
+            if (handle == IntPtr.Zero) return false;
+            try
+            {
+                try
+                {
+                    ushort processMachine, nativeMachine;
+                    if (!IsWow64Process2(handle, out processMachine, out nativeMachine)) return false;
+                    ushort machine = processMachine == 0 ? nativeMachine : processMachine;
+                    return machine == (Environment.Is64BitProcess ? 0x8664 : 0x014c);
+                }
+                catch (EntryPointNotFoundException)
+                {
+                    // Older Windows versions expose only IsWow64Process.
+                    bool wow64;
+                    return IsWow64Process(handle, out wow64)
+                        && (Environment.Is64BitOperatingSystem && !wow64) == Environment.Is64BitProcess;
+                }
+            }
+            finally { CloseHandle(handle); }
+        }
+
+        [DllImport("kernel32.dll", SetLastError = true)]
         static extern IntPtr CreateRemoteThread(IntPtr hProcess, IntPtr lpThreadAttributes, IntPtr dwStackSize, IntPtr lpStartAddress, IntPtr lpParameter, uint dwCreationFlags, out IntPtr lpThreadId);
 
         [DllImport("psapi.dll", SetLastError = true)]
@@ -67,6 +146,7 @@ namespace Zenbeau_Injector
         const uint PROCESS_VM_READ = 0x0010;
         const uint PROCESS_VM_WRITE = 0x0020;
         const uint PROCESS_QUERY_INFORMATION = 0x0400;
+        const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
         const uint PROCESS_INJECT_ACCESS = PROCESS_CREATE_THREAD | PROCESS_QUERY_INFORMATION |
             PROCESS_VM_OPERATION | PROCESS_VM_WRITE | PROCESS_VM_READ;
         const uint MEM_COMMIT = 0x1000;
@@ -134,46 +214,53 @@ namespace Zenbeau_Injector
 
         private void PopulateProcessList()
         {
+            // Process.MainWindowHandle enumerates windows separately for each PID.
+            // One window pass avoids doing that hundreds of times on the UI thread.
+            var foregroundWindows = new Dictionary<int, IntPtr>();
+            EnumWindows((window, data) =>
+            {
+                if (IsWindowVisible(window) && GetWindow(window, 4) == IntPtr.Zero)
+                {
+                    uint pid;
+                    GetWindowThreadProcessId(window, out pid);
+                    if (!foregroundWindows.ContainsKey((int)pid)) foregroundWindows.Add((int)pid, window);
+                }
+                return true;
+            }, IntPtr.Zero);
             Process[] processes = Process.GetProcesses();
-            cmbProcesses.Items.Clear();
-
-            List<Process> foregroundProcesses = new List<Process>();
-            List<Process> backgroundProcesses = new List<Process>();
-
-            foreach (Process process in processes)
+            var foreground = new List<string>();
+            var background = new List<string>();
+            var iconWindows = new Dictionary<string, IntPtr>();
+            try
             {
-                if (process.MainWindowHandle != IntPtr.Zero)
-                    foregroundProcesses.Add(process);
-                else
-                    backgroundProcesses.Add(process);
+                foreach (Process process in processes)
+                {
+                    try
+                    {
+                        if (!IsMatchingProcessArchitecture(process.Id)) continue;
+                        string entry = $"{process.ProcessName} ({process.Id})";
+                        IntPtr window;
+                        if (foregroundWindows.TryGetValue(process.Id, out window))
+                        {
+                            foreground.Add(entry);
+                            iconWindows.Add(entry, window);
+                        }
+                        else background.Add(entry);
+                    }
+                    catch (InvalidOperationException) { } // exited during refresh
+                    catch (System.ComponentModel.Win32Exception) { }
+                }
             }
-
-            // Sort alphabetically by ProcessName + PID
-            var sortedForeground = foregroundProcesses
-                .OrderBy(p => p.ProcessName.ToLower())
-                .Select(p => $"{p.ProcessName} ({p.Id})")
-                .ToList();
-
-            var sortedBackground = backgroundProcesses
-                .OrderBy(p => p.ProcessName.ToLower())
-                .Select(p => $"{p.ProcessName} ({p.Id})")
-                .ToList();
-
-            AddFavoriteSection(sortedForeground.Concat(sortedBackground));
-            cmbProcesses.Items.Add("Foreground Processes:");
-            cmbProcesses.Items.Add(new string('-', 50));
-            foreach (var entry in sortedForeground)
+            finally
             {
-                cmbProcesses.Items.Add(entry);
+                foreach (Process process in processes) process.Dispose();
             }
-
-            cmbProcesses.Items.Add("");
-            cmbProcesses.Items.Add("Background Processes:");
-            cmbProcesses.Items.Add(new string('-', 50));
-            foreach (var entry in sortedBackground)
-            {
-                cmbProcesses.Items.Add(entry);
-            }
+            foreground.Sort(StringComparer.OrdinalIgnoreCase);
+            background.Sort(StringComparer.OrdinalIgnoreCase);
+            foregroundProcessEntries = foreground;
+            backgroundProcessEntries = background;
+            RefreshForegroundProcessIcons(iconWindows);
+            ReplaceProcessItems(foreground, background, false);
         }
 
         private void FilterProcessList(string keyword)
@@ -184,41 +271,42 @@ namespace Zenbeau_Injector
                 return;
             }
 
-            keyword = keyword.ToLower();
+            ReplaceProcessItems(
+                foregroundProcessEntries.Where(entry => entry.IndexOf(keyword, StringComparison.OrdinalIgnoreCase) >= 0),
+                backgroundProcessEntries.Where(entry => entry.IndexOf(keyword, StringComparison.OrdinalIgnoreCase) >= 0), true);
+        }
 
-            Process[] processes = Process.GetProcesses();
-            List<string> foreground = processes.Where(p => p.MainWindowHandle != IntPtr.Zero)
-                .OrderBy(p => p.ProcessName.ToLower())
-                .Select(p => $"{p.ProcessName} ({p.Id})")
-                .Where(name => name.ToLower().Contains(keyword))
-                .ToList();
-
-            List<string> background = processes.Where(p => p.MainWindowHandle == IntPtr.Zero)
-                .OrderBy(p => p.ProcessName.ToLower())
-                .Select(p => $"{p.ProcessName} ({p.Id})")
-                .Where(name => name.ToLower().Contains(keyword))
-                .ToList();
-
+        private void ReplaceProcessItems(IEnumerable<string> foreground, IEnumerable<string> background, bool filtering)
+        {
             string currentText = cmbProcesses.Text;
-
-            cmbProcesses.TextChanged -= cmbProcesses_TextChanged; // temporarily detach handler to prevent recursion
-            cmbProcesses.Items.Clear();
-
-            AddFavoriteSection(foreground.Concat(background));
-            cmbProcesses.Items.Add("Foreground Processes:");
-            cmbProcesses.Items.Add(new string('-', 50));
-            foreach (var name in foreground) cmbProcesses.Items.Add(name);
-
-            cmbProcesses.Items.Add("");
-            cmbProcesses.Items.Add("Background Processes:");
-            cmbProcesses.Items.Add(new string('-', 50));
-            foreach (var name in background) cmbProcesses.Items.Add(name);
-
-            cmbProcesses.DroppedDown = true;
-            cmbProcesses.Text = currentText; // restore text
-            cmbProcesses.SelectionStart = cmbProcesses.Text.Length; // fix caret position
-
-            cmbProcesses.TextChanged += cmbProcesses_TextChanged; // reattach handler
+            string selected = cmbProcesses.SelectedItem?.ToString();
+            bool previousUpdating = isUpdatingProcessSelection;
+            isUpdatingProcessSelection = true;
+            cmbProcesses.BeginUpdate();
+            try
+            {
+                cmbProcesses.Items.Clear();
+                AddFavoriteSection(foreground.Concat(background));
+                cmbProcesses.Items.Add("Foreground Processes:");
+                cmbProcesses.Items.Add(new string('-', 50));
+                foreach (string entry in foreground) cmbProcesses.Items.Add(entry);
+                cmbProcesses.Items.Add("");
+                cmbProcesses.Items.Add("Background Processes:");
+                cmbProcesses.Items.Add(new string('-', 50));
+                foreach (string entry in background) cmbProcesses.Items.Add(entry);
+                if (selected != null && cmbProcesses.Items.Contains(selected)) cmbProcesses.SelectedItem = selected;
+                cmbProcesses.Text = currentText;
+                if (filtering)
+                {
+                    cmbProcesses.DroppedDown = true;
+                    cmbProcesses.SelectionStart = cmbProcesses.Text.Length;
+                }
+            }
+            finally
+            {
+                cmbProcesses.EndUpdate();
+                isUpdatingProcessSelection = previousUpdating;
+            }
         }
 
         private void cmbProcesses_TextChanged(object sender, EventArgs e)
@@ -231,6 +319,7 @@ namespace Zenbeau_Injector
 
         private void cmbProcesses_SelectionChangeCommitted(object sender, EventArgs e)
         {
+            if (IsDisposed || Disposing || isUpdatingProcessSelection) return;
             string selected = cmbProcesses.SelectedItem?.ToString();
             if (!IsProcessEntry(selected))
             {
@@ -299,6 +388,8 @@ namespace Zenbeau_Injector
 
         private void cmbProcesses_DropDownClosed(object sender, EventArgs e)
         {
+            processWheelDelta = 0;
+            if (isUpdatingProcessSelection) return;
             // Arrow-key navigation updates SelectedIndex programmatically, so save it
             // once the user closes the list as well as when they click an item.
             SaveFavoriteProcessSelection(cmbProcesses.SelectedItem?.ToString());
@@ -348,6 +439,7 @@ namespace Zenbeau_Injector
 
         private void processWatchTimer_Tick(object sender, EventArgs e)
         {
+            if (isWindowMoving || cmbProcesses.DroppedDown) return;
             if (!watchFavoriteProcess)
                 return;
 
@@ -358,6 +450,7 @@ namespace Zenbeau_Injector
             }
 
             Process favorite = Process.GetProcessesByName(favoriteProcessName)
+                .Where(candidate => IsMatchingProcessArchitecture(candidate.Id))
                 .OrderByDescending(process => process.MainWindowHandle != IntPtr.Zero)
                 .ThenBy(process => process.Id)
                 .FirstOrDefault();
@@ -435,9 +528,17 @@ namespace Zenbeau_Injector
 
             BeginInvoke((Action)(() =>
             {
+                if (IsDisposed || Disposing) return;
                 StopMonitoringFavoriteProcess();
                 if (!watchFavoriteProcess)
                     return;
+
+                if (isWindowMoving || cmbProcesses.DroppedDown)
+                {
+                    ShowWaitingStatus();
+                    processWatchTimer.Start();
+                    return;
+                }
 
                 isUpdatingProcessSelection = true;
                 PopulateProcessList();
@@ -555,7 +656,9 @@ namespace Zenbeau_Injector
 
         private void cmbProcesses_DropDown(object sender, EventArgs e)
         {
-            PopulateProcessList();
+            processWheelDelta = 0;
+            if (!isUpdatingProcessSelection) PopulateProcessList();
+            UpdateProcessDropDownHeight();
         }
 
         private void Form1_Load(object sender, EventArgs e)
@@ -569,12 +672,6 @@ namespace Zenbeau_Injector
             else
             {
                 this.Text = appName + " (32-bit)";
-            }
-
-            // Populate the ComboBox with process names only if it's empty
-            if (cmbProcesses.Items.Count == 0)
-            {
-                PopulateProcessList();
             }
 
             cmbProcesses.TextChanged += cmbProcesses_TextChanged;
@@ -610,12 +707,17 @@ namespace Zenbeau_Injector
 
         private void UpdateRuntimeStatus()
         {
-            string selectedEntry = cmbProcesses.SelectedItem?.ToString();
+            // SelectedItem follows the hovered native list row before it is accepted.
+            // Poll only the field's value, and defer reselection while the list is open.
+            if (IsDisposed || Disposing || isWindowMoving || cmbProcesses.DroppedDown) return;
+            string selectedEntry = cmbProcesses.Text;
             bool hasSelectedProcess = IsProcessEntry(selectedEntry);
             string processName = hasSelectedProcess
                 ? GetProcessNameFromEntry(selectedEntry)
                 : favoriteProcessName;
             Process process = null;
+            bool selectedProcessFound = false;
+            bool selectedDllLoaded = false;
 
             // Include lookup/reselection in the handler: these can also fail
             // when Windows refuses access or the selected process exits.
@@ -645,6 +747,7 @@ namespace Zenbeau_Injector
                 }
 
                 SetProcessStatus($"{GetExecutableName(process.ProcessName)} found (PID {process.Id})", PositiveStatusColor);
+                selectedProcessFound = true;
                 if (string.IsNullOrWhiteSpace(dllPath) || !File.Exists(dllPath))
                 {
                     SetDllStatus("No DLL selected", NeutralStatusColor);
@@ -653,16 +756,19 @@ namespace Zenbeau_Injector
 
                 string dllName = Path.GetFileName(dllPath);
                 bool isInjected = IsDllLoaded(process, dllName);
+                selectedDllLoaded = isInjected;
                 SetDllStatus($"{dllName} is {(isInjected ? "injected" : "not injected")}",
                     isInjected ? PositiveStatusColor : NegativeStatusColor);
             }
             catch (ArgumentException)
             {
+                selectedProcessFound = false;
                 SetProcessStatus($"{GetExecutableName(processName)} not found", NegativeStatusColor);
                 SetDllStatus(GetMissingProcessDllStatus(), NegativeStatusColor);
             }
             catch (InvalidOperationException)
             {
+                selectedProcessFound = false;
                 SetProcessStatus($"{GetExecutableName(processName)} not found", NegativeStatusColor);
                 SetDllStatus(GetMissingProcessDllStatus(), NegativeStatusColor);
             }
@@ -675,7 +781,7 @@ namespace Zenbeau_Injector
                 }
                 else if (error.NativeErrorCode == 299)
                 {
-                    SetDllStatus("Unable to check: use the injector matching the process architecture", Color.Gold);
+                    SetDllStatus("Unable to check - use the injector matching the process architecture", Color.Gold);
                 }
                 else
                 {
@@ -684,6 +790,8 @@ namespace Zenbeau_Injector
             }
             finally
             {
+                btnInject.Enabled = !selectedDllLoaded;
+                UpdateSelectedProcessIcon(selectedProcessFound ? cmbProcesses.Text : null);
                 process?.Dispose();
             }
         }
@@ -697,6 +805,7 @@ namespace Zenbeau_Injector
             try
             {
                 Process replacementProcess = matchingProcesses
+                    .Where(candidate => IsMatchingProcessArchitecture(candidate.Id))
                     .OrderByDescending(candidate => candidate.MainWindowHandle != IntPtr.Zero)
                     .ThenBy(candidate => candidate.Id)
                     .FirstOrDefault();
@@ -757,6 +866,7 @@ namespace Zenbeau_Injector
             try
             {
                 Process foundProcess = matchingProcesses
+                    .Where(candidate => IsMatchingProcessArchitecture(candidate.Id))
                     .OrderByDescending(process => process.MainWindowHandle != IntPtr.Zero)
                     .ThenBy(process => process.Id)
                     .FirstOrDefault();
@@ -941,7 +1051,7 @@ namespace Zenbeau_Injector
                 return;
             }
 
-            string selectedProcessEntry = cmbProcesses.SelectedItem?.ToString();
+            string selectedProcessEntry = cmbProcesses.Text;
             if (!IsProcessEntry(selectedProcessEntry))
             {
                 MessageBox.Show("Please select a process from the dropdown.", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
@@ -989,6 +1099,7 @@ namespace Zenbeau_Injector
             finally
             {
                 targetProcess?.Dispose();
+                UpdateRuntimeStatus();
             }
 
             //await Task.Delay(50);

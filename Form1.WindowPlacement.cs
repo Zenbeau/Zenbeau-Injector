@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
+using System.Globalization;
 using System.Windows.Forms;
 
 namespace Zenbeau_Injector
@@ -13,6 +14,14 @@ namespace Zenbeau_Injector
 
         private void RestoreWindowPlacement()
         {
+            // Create the hidden window on the system-DPI monitor first. Framework
+            // 4.8 can retain that DPI when its first handle is created on another
+            // monitor; moving an existing handle delivers the proper DPI change.
+            Rectangle primaryArea = Screen.PrimaryScreen.WorkingArea;
+            StartPosition = FormStartPosition.Manual;
+            Location = new Point(primaryArea.Left + Math.Max(0, (primaryArea.Width - Width) / 2),
+                primaryArea.Top + Math.Max(0, (primaryArea.Height - Height) / 2));
+            if (!IsHandleCreated) CreateHandle();
             try
             {
                 if (!File.Exists(windowPlacementPath))
@@ -20,10 +29,14 @@ namespace Zenbeau_Injector
                 string[] values = File.ReadAllLines(windowPlacementPath);
                 int x, y, width, height;
                 bool maximized;
-                if (values.Length != 5 || !int.TryParse(values[0], out x) || !int.TryParse(values[1], out y)
+                if ((values.Length != 5 && values.Length != 6) || !int.TryParse(values[0], out x) || !int.TryParse(values[1], out y)
                     || !int.TryParse(values[2], out width) || !int.TryParse(values[3], out height)
                     || !bool.TryParse(values[4], out maximized) || width <= 0 || height <= 0)
                     return;
+                float savedZoom;
+                if (values.Length == 6 && float.TryParse(values[5], NumberStyles.Float, CultureInfo.InvariantCulture, out savedZoom)
+                    && !float.IsNaN(savedZoom) && !float.IsInfinity(savedZoom))
+                    SetUiZoom(savedZoom);
 
                 Rectangle savedBounds = new Rectangle(x, y, width, height);
                 Rectangle workArea = Screen.FromRectangle(savedBounds).WorkingArea;
@@ -33,8 +46,10 @@ namespace Zenbeau_Injector
                 x = Math.Max(workArea.Left, Math.Min(x, workArea.Right - width));
                 y = Math.Max(workArea.Top, Math.Min(y, workArea.Bottom - height));
                 StartPosition = FormStartPosition.Manual;
+                // Deliver the monitor change before restoring the saved pixel size.
+                Location = new Point(x, y);
                 Bounds = new Rectangle(x, y, width, height);
-                if (maximized)
+                if (maximized && MaximizeBox)
                     WindowState = FormWindowState.Maximized;
                 lastNonMinimizedState = WindowState;
             }
@@ -58,7 +73,8 @@ namespace Zenbeau_Injector
                 File.WriteAllLines(windowPlacementPath, new[]
                 {
                     bounds.X.ToString(), bounds.Y.ToString(), bounds.Width.ToString(), bounds.Height.ToString(),
-                    (lastNonMinimizedState == FormWindowState.Maximized).ToString()
+                    (MaximizeBox && lastNonMinimizedState == FormWindowState.Maximized).ToString(),
+                    uiZoom.ToString(CultureInfo.InvariantCulture)
                 });
             }
             catch (IOException error)

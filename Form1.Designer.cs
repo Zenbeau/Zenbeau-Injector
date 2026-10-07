@@ -114,7 +114,7 @@ namespace Zenbeau_Injector
             // 
             // cmbProcesses
             // 
-            this.cmbProcesses.AutoCompleteMode = System.Windows.Forms.AutoCompleteMode.SuggestAppend;
+            this.cmbProcesses.AutoCompleteMode = System.Windows.Forms.AutoCompleteMode.None;
             this.cmbProcesses.Font = new System.Drawing.Font("Microsoft Sans Serif", 12F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
             this.cmbProcesses.FormattingEnabled = true;
             this.cmbProcesses.Location = new System.Drawing.Point(257, 209);
@@ -211,10 +211,10 @@ namespace Zenbeau_Injector
             // 
             // Form1
             // 
-            this.AutoScaleDimensions = new System.Drawing.SizeF(8F, 16F);
-            this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
+            this.AutoScaleDimensions = new System.Drawing.SizeF(96F, 96F);
+            this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Dpi;
             this.BackColor = System.Drawing.Color.SlateGray;
-            this.ClientSize = new System.Drawing.Size(1188, 497);
+            this.ClientSize = new System.Drawing.Size(891, 404);
             this.Controls.Add(this.lblDllStatus);
             this.Controls.Add(this.lblProcessStatus);
             this.Controls.Add(this.pnlInjectAccent);
@@ -232,7 +232,7 @@ namespace Zenbeau_Injector
             this.FormBorderStyle = System.Windows.Forms.FormBorderStyle.Sizable;
             this.Icon = ((System.Drawing.Icon)(resources.GetObject("$this.Icon")));
             this.Margin = new System.Windows.Forms.Padding(2, 2, 2, 2);
-            this.MaximizeBox = true;
+            this.MaximizeBox = false;
             this.Name = "Form1";
             this.Text = "Zenbeau\'s Injector";
             this.Load += new System.EventHandler(this.Form1_Load);
