@@ -340,7 +340,9 @@ namespace Zenbeau_Injector
                 }
                 int checkHeight = ShadowStatusLabel.WrappedHeight(chkWatchProcess.Text, chkWatchProcess.Font,
                     Math.Max(1, width - (int)(24 * layoutDensity)));
-                chkWatchProcess.SetBounds(gap, y, width, checkHeight);
+                // Keep blank space in this row outside the checkbox's click target.
+                int checkWidth = Math.Min(width, chkWatchProcess.GetPreferredSize(Size.Empty).Width);
+                chkWatchProcess.SetBounds(gap, y, checkWidth, checkHeight);
                 y += checkHeight + gap;
                 foreach (Label status in new[] { lblWatchStatus, lblProcessStatus, lblDllStatus })
                 {
