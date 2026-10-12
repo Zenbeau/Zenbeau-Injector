@@ -755,9 +755,10 @@ namespace Zenbeau_Injector
                 }
 
                 string dllName = Path.GetFileName(dllPath);
-                bool isInjected = IsDllLoaded(process, dllName);
+                string loadedModuleName = FindLoadedModule(process, dllName);
+                bool isInjected = loadedModuleName != null;
                 selectedDllLoaded = isInjected;
-                SetDllStatus($"{dllName} is {(isInjected ? "injected" : "not injected")}",
+                SetDllStatus(isInjected ? $"{loadedModuleName} is injected" : $"{dllName} is not injected",
                     isInjected ? PositiveStatusColor : NegativeStatusColor);
             }
             catch (ArgumentException)
@@ -918,8 +919,13 @@ namespace Zenbeau_Injector
         }
 
 
-        private bool IsDllLoaded(Process process, string dllName)
+        private string FindLoadedModule(Process process, string dllName)
         {
+            string extension = Path.GetExtension(dllName);
+            string alternateName = string.Equals(extension, ".dll", StringComparison.OrdinalIgnoreCase)
+                ? Path.ChangeExtension(dllName, ".asi")
+                : string.Equals(extension, ".asi", StringComparison.OrdinalIgnoreCase)
+                    ? Path.ChangeExtension(dllName, ".dll") : null;
             // Process.Handle requests broad access. A status query needs only
             // query information and memory read permissions.
             IntPtr handle = OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, false, process.Id);
@@ -951,10 +957,14 @@ namespace Zenbeau_Injector
                     uint length = GetModuleFileNameEx(handle, modules[i], moduleName, moduleName.Capacity);
                     if (length == 0)
                         throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
-                    if (string.Equals(Path.GetFileName(moduleName.ToString()), dllName, StringComparison.OrdinalIgnoreCase))
-                        return true;
+                    string loadedName = Path.GetFileName(moduleName.ToString());
+                    // DLL and ASI builds with the same stem represent the same plugin,
+                    // even when an ASI loader loads it from the game's directory.
+                    if (string.Equals(loadedName, dllName, StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(loadedName, alternateName, StringComparison.OrdinalIgnoreCase))
+                        return loadedName;
                 }
-                return false;
+                return null;
             }
             finally
             {
@@ -1069,10 +1079,11 @@ namespace Zenbeau_Injector
                     return;
                 }
 
-                // Check if DLL is already loaded
-                if (IsDllLoaded(targetProcess, Path.GetFileName(dllPath)))
+                // Check both DLL and ASI variants before allowing another load.
+                string loadedModuleName = FindLoadedModule(targetProcess, Path.GetFileName(dllPath));
+                if (loadedModuleName != null)
                 {
-                    MessageBox.Show($"The DLL is already injected into process: {targetProcess.ProcessName}.", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    MessageBox.Show($"{loadedModuleName} is already injected into process: {targetProcess.ProcessName}.", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
                     //await Task.Delay(50);
                     //btnInject.BackColor = System.Drawing.SystemColors.MenuHighlight;
                     return;

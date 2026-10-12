@@ -12,6 +12,8 @@ using Zenbeau_Injector;
 [assembly:TargetFramework(".NETFramework,Version=v4.8")]
 class RegressionForm : Form1 { public void BeginMove(){OnResizeBegin(EventArgs.Empty);} public void EndMove(){OnResizeEnd(EventArgs.Empty);} public void RecreateNativeHandle(){RecreateHandle();} }
 class Regression {
+ [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)]static extern IntPtr LoadLibrary(string path);
+ [DllImport("kernel32.dll")]static extern bool FreeLibrary(IntPtr module);
  [DllImport("user32.dll")]static extern IntPtr SetThreadDpiAwarenessContext(IntPtr value);
  [DllImport("user32.dll")]static extern bool SetWindowPos(IntPtr h,IntPtr a,int x,int y,int w,int ht,uint flags);
  [DllImport("user32.dll")]static extern uint GetDpiForWindow(IntPtr h);
@@ -237,9 +239,36 @@ class Regression {
    Console.WriteLine("PASS Inject button: loaded/unloaded DLL, selection changes, missing process, hotkey disabled guard");
   }finally{typeof(Form1).GetField("dllPath",F).SetValue(f,oldPath);select("");Call(f,"UpdateInjectHotkeyState",false);File.Delete(unloaded);}
  }
+ static void CheckModuleDetection(Form1 f){
+  var button=(Button)C(f,"btnInject");var combo=(ComboBox)C(f,"cmbProcesses");string oldPath=(string)Field(f,"dllPath");
+  string oldSelection=combo.Text;object oldItem=combo.SelectedItem;
+  string stem=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"module-test-"+Guid.NewGuid().ToString("N"));
+  string dll=stem+".dll",asi=stem+".asi",other=stem+".exe",different=stem+"-different.dll";
+  Action<string> check=path=>{typeof(Form1).GetField("dllPath",F).SetValue(f,path);Call(f,"UpdateRuntimeStatus");};
+  try{
+   File.Copy(Path.Combine(Environment.SystemDirectory,"version.dll"),dll);File.Copy(dll,asi);File.WriteAllBytes(other,new byte[]{0});File.WriteAllBytes(different,new byte[]{0});
+   typeof(Form1).GetField("isUpdatingProcessSelection",F).SetValue(f,true);combo.SelectedIndex=-1;combo.Text=Process.GetCurrentProcess().ProcessName+" ("+Process.GetCurrentProcess().Id+")";typeof(Form1).GetField("isUpdatingProcessSelection",F).SetValue(f,false);
+   foreach(string loaded in new[]{asi,dll}){
+    IntPtr module=LoadLibrary(loaded);Assert(module!=IntPtr.Zero,"Test module failed to load: "+Marshal.GetLastWin32Error());
+    try{
+     foreach(string selected in new[]{dll,asi}){
+      check(selected);Assert(!button.Enabled,"Loaded "+loaded+" did not disable Inject for "+selected);
+      Assert(C(f,"lblDllStatus").Text.Contains(Path.GetFileName(loaded)+" is injected"),"Status did not identify actual loaded extension");
+      Color accent=C(f,"pnlInjectAccent").BackColor;Assert(accent.R==accent.G && accent.G==accent.B,"Loaded module accent is not grey");
+     }
+     using(var self=Process.GetCurrentProcess())Assert((string)Call(f,"FindLoadedModule",self,Path.GetFileName(dll).ToUpperInvariant())==Path.GetFileName(loaded),"Case-insensitive alias detection failed");
+     check(other);Assert(button.Enabled,"Unrelated extension matched plugin stem");check(different);Assert(button.Enabled,"Different plugin stem matched");
+    }finally{FreeLibrary(module);}
+    check(dll);Assert(button.Enabled,"Unload did not re-enable Inject");
+   }
+   using(var self=Process.GetCurrentProcess())Assert(string.Equals((string)Call(f,"FindLoadedModule",self,"kernel32.dll"),"kernel32.dll",StringComparison.OrdinalIgnoreCase),"Existing DLL detection regressed");
+   Console.WriteLine("PASS module detection: native DLL/ASI loads, both selected extensions, actual loaded name, disabled grey button, case-insensitive aliases, unrelated names/extensions, unload and existing DLL detection");
+  }finally{typeof(Form1).GetField("dllPath",F).SetValue(f,oldPath);typeof(Form1).GetField("isUpdatingProcessSelection",F).SetValue(f,true);combo.SelectedItem=oldItem;combo.Text=oldSelection;typeof(Form1).GetField("isUpdatingProcessSelection",F).SetValue(f,false);Call(f,"UpdateRuntimeStatus");foreach(string path in new[]{dll,asi,other,different})if(File.Exists(path))File.Delete(path);}
+ }
  [STAThread]static void Main(string[] args){
   Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
   SetThreadDpiAwarenessContext(new IntPtr(-4));Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
+  if(args.Length>2 && args[2]=="module-detection"){using(var f=new RegressionForm()){f.Show();CheckModuleDetection(f);}return;}
   if(args.Length>2 && args[2]=="inject-button"){using(var f=new RegressionForm()){f.Show();CheckInjectedButton(f);}return;}
   foreach(Screen start in Screen.AllScreens)foreach(float startupZoom in new[]{1f,1.5f}){
    string placement=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"window-placement.txt");
@@ -253,6 +282,7 @@ class Regression {
    Assert(Math.Abs((float)Field(f,"uiZoom")-startupZoom)<0.005,"Saved startup zoom not restored");
    ComboBox combo=(ComboBox)C(f,"cmbProcesses");
    CheckArchitecture(f,int.Parse(args[0]),int.Parse(args[1]));
+   CheckModuleDetection(f);
    CheckProcessIcons(f);
    CheckSelectedProcessIcon(f,int.Parse(args[Environment.Is64BitProcess?1:0]));
    CheckClearedProcess(f);

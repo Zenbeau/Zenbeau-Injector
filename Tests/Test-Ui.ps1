@@ -1,7 +1,8 @@
 param(
     [ValidateSet('x64', 'x86')][string]$Platform = 'x64',
     [switch]$NoBuild,
-    [switch]$InjectButtonOnly
+    [switch]$InjectButtonOnly,
+    [switch]$ModuleDetectionOnly
 )
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $PSScriptRoot
@@ -43,7 +44,8 @@ try {
     Push-Location $workingDirectory
     try {
         # Exercise a separate injector window; never load the user's config.txt.
-        if ($InjectButtonOnly) { & $diagnosticExe $probeProcesses[0].Id $probeProcesses[1].Id inject-button }
+        if ($ModuleDetectionOnly) { & $diagnosticExe $probeProcesses[0].Id $probeProcesses[1].Id module-detection }
+        elseif ($InjectButtonOnly) { & $diagnosticExe $probeProcesses[0].Id $probeProcesses[1].Id inject-button }
         else { & $diagnosticExe $probeProcesses[0].Id $probeProcesses[1].Id }
         if ($LASTEXITCODE -ne 0) { throw 'UI regression failed.' }
     } finally { Pop-Location }
